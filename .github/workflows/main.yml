@@ -1,4 +1,4 @@
-name: LEVO GT2 MIRROR PRO V1.0.1 SDK FIX
+name: LEVO GT2 MIRROR PRO V1.1 EMULATOR DIAGNOSTICS
 "on":
   workflow_dispatch:
   push:
@@ -12,7 +12,7 @@ concurrency:
 jobs:
   android-pilot:
     runs-on: ubuntu-24.04
-    timeout-minutes: 95
+    timeout-minutes: 120
     steps:
       - name: Initialize diagnostic records
         shell: bash
@@ -434,20 +434,12 @@ jobs:
           api-level: 26
           target: google_apis
           arch: x86_64
-          profile: pixel_6
+          profile: pixel
+          emulator-boot-timeout: 900
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
-            set -euo pipefail
-            adb logcat -c
-            adb install -g project/app/build/outputs/apk/debug/app-debug.apk
-            adb install -g project/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            adb shell am instrument -w tr.levo.mirror.test/tr.levo.mirror.SmokeRunner | tee diagnostics/emulator-26.log
-            adb logcat -d -s AndroidRuntime:E > diagnostics/logcat-26.txt
-            grep -q LEVO_MIRROR_SMOKE_PASS diagnostics/emulator-26.log
-            ! grep -q LEVO_MIRROR_SMOKE_FAIL diagnostics/emulator-26.log
-            adb exec-out run-as tr.levo.mirror cat files/smoke.png > diagnostics/smoke-26.png
-            test -s diagnostics/smoke-26.png
+            bash -euo pipefail -c 'trap "adb logcat -d > diagnostics/logcat-26.txt 2>&1 || true; adb exec-out screencap -p > diagnostics/screen-26.png || true" EXIT; adb devices -l; adb shell getprop ro.build.version.sdk; adb install -g project/app/build/outputs/apk/debug/app-debug.apk; adb install -g project/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk; adb shell am instrument -w tr.levo.mirror.test/tr.levo.mirror.SmokeRunner | tee diagnostics/emulator-26.log; grep -q LEVO_MIRROR_SMOKE_PASS diagnostics/emulator-26.log; ! grep -q LEVO_MIRROR_SMOKE_FAIL diagnostics/emulator-26.log; adb exec-out run-as tr.levo.mirror cat files/smoke.png > diagnostics/smoke-26.png; test -s diagnostics/smoke-26.png' > diagnostics/session-26.log 2>&1
       - name: Mark API 30 test phase
         shell: bash
         run: printf '%s\n' 'Emulator API 30' > diagnostics/phase.txt
@@ -457,20 +449,12 @@ jobs:
           api-level: 30
           target: google_apis
           arch: x86_64
-          profile: pixel_6
+          profile: pixel
+          emulator-boot-timeout: 900
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
-            set -euo pipefail
-            adb logcat -c
-            adb install -g project/app/build/outputs/apk/debug/app-debug.apk
-            adb install -g project/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            adb shell am instrument -w tr.levo.mirror.test/tr.levo.mirror.SmokeRunner | tee diagnostics/emulator-30.log
-            adb logcat -d -s AndroidRuntime:E > diagnostics/logcat-30.txt
-            grep -q LEVO_MIRROR_SMOKE_PASS diagnostics/emulator-30.log
-            ! grep -q LEVO_MIRROR_SMOKE_FAIL diagnostics/emulator-30.log
-            adb exec-out run-as tr.levo.mirror cat files/smoke.png > diagnostics/smoke-30.png
-            test -s diagnostics/smoke-30.png
+            bash -euo pipefail -c 'trap "adb logcat -d > diagnostics/logcat-30.txt 2>&1 || true; adb exec-out screencap -p > diagnostics/screen-30.png || true" EXIT; adb devices -l; adb shell getprop ro.build.version.sdk; adb install -g project/app/build/outputs/apk/debug/app-debug.apk; adb install -g project/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk; adb shell am instrument -w tr.levo.mirror.test/tr.levo.mirror.SmokeRunner | tee diagnostics/emulator-30.log; grep -q LEVO_MIRROR_SMOKE_PASS diagnostics/emulator-30.log; ! grep -q LEVO_MIRROR_SMOKE_FAIL diagnostics/emulator-30.log; adb exec-out run-as tr.levo.mirror cat files/smoke.png > diagnostics/smoke-30.png; test -s diagnostics/smoke-30.png' > diagnostics/session-30.log 2>&1
       - name: Mark API 35 test phase
         shell: bash
         run: printf '%s\n' 'Emulator API 35' > diagnostics/phase.txt
@@ -480,20 +464,12 @@ jobs:
           api-level: 35
           target: google_apis
           arch: x86_64
-          profile: pixel_6
+          profile: pixel
+          emulator-boot-timeout: 900
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
-            set -euo pipefail
-            adb logcat -c
-            adb install -g project/app/build/outputs/apk/debug/app-debug.apk
-            adb install -g project/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            adb shell am instrument -w tr.levo.mirror.test/tr.levo.mirror.SmokeRunner | tee diagnostics/emulator-35.log
-            adb logcat -d -s AndroidRuntime:E > diagnostics/logcat-35.txt
-            grep -q LEVO_MIRROR_SMOKE_PASS diagnostics/emulator-35.log
-            ! grep -q LEVO_MIRROR_SMOKE_FAIL diagnostics/emulator-35.log
-            adb exec-out run-as tr.levo.mirror cat files/smoke.png > diagnostics/smoke-35.png
-            test -s diagnostics/smoke-35.png
+            bash -euo pipefail -c 'trap "adb logcat -d > diagnostics/logcat-35.txt 2>&1 || true; adb exec-out screencap -p > diagnostics/screen-35.png || true" EXIT; adb devices -l; adb shell getprop ro.build.version.sdk; adb install -g project/app/build/outputs/apk/debug/app-debug.apk; adb install -g project/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk; adb shell am instrument -w tr.levo.mirror.test/tr.levo.mirror.SmokeRunner | tee diagnostics/emulator-35.log; grep -q LEVO_MIRROR_SMOKE_PASS diagnostics/emulator-35.log; ! grep -q LEVO_MIRROR_SMOKE_FAIL diagnostics/emulator-35.log; adb exec-out run-as tr.levo.mirror cat files/smoke.png > diagnostics/smoke-35.png; test -s diagnostics/smoke-35.png' > diagnostics/session-35.log 2>&1
       - name: Mark API 36 test phase
         shell: bash
         run: printf '%s\n' 'Emulator API 36' > diagnostics/phase.txt
@@ -503,26 +479,18 @@ jobs:
           api-level: 36
           target: google_apis
           arch: x86_64
-          profile: pixel_6
+          profile: pixel
+          emulator-boot-timeout: 900
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
-            set -euo pipefail
-            adb logcat -c
-            adb install -g project/app/build/outputs/apk/debug/app-debug.apk
-            adb install -g project/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            adb shell am instrument -w tr.levo.mirror.test/tr.levo.mirror.SmokeRunner | tee diagnostics/emulator-36.log
-            adb logcat -d -s AndroidRuntime:E > diagnostics/logcat-36.txt
-            grep -q LEVO_MIRROR_SMOKE_PASS diagnostics/emulator-36.log
-            ! grep -q LEVO_MIRROR_SMOKE_FAIL diagnostics/emulator-36.log
-            adb exec-out run-as tr.levo.mirror cat files/smoke.png > diagnostics/smoke-36.png
-            test -s diagnostics/smoke-36.png
+            bash -euo pipefail -c 'trap "adb logcat -d > diagnostics/logcat-36.txt 2>&1 || true; adb exec-out screencap -p > diagnostics/screen-36.png || true" EXIT; adb devices -l; adb shell getprop ro.build.version.sdk; adb install -g project/app/build/outputs/apk/debug/app-debug.apk; adb install -g project/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk; adb shell am instrument -w tr.levo.mirror.test/tr.levo.mirror.SmokeRunner | tee diagnostics/emulator-36.log; grep -q LEVO_MIRROR_SMOKE_PASS diagnostics/emulator-36.log; ! grep -q LEVO_MIRROR_SMOKE_FAIL diagnostics/emulator-36.log; adb exec-out run-as tr.levo.mirror cat files/smoke.png > diagnostics/smoke-36.png; test -s diagnostics/smoke-36.png' > diagnostics/session-36.log 2>&1
       - name: Prepare pilot APK only after all gates pass
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p delivery
-          cp project/app/build/outputs/apk/debug/app-debug.apk delivery/LEVO-GT2-MIRROR-PRO-V1.0.1-pilot-debug.apk
+          cp project/app/build/outputs/apk/debug/app-debug.apk delivery/LEVO-GT2-MIRROR-PRO-V1.1-pilot-debug.apk
           cp project/README.md delivery/
           sha256sum delivery/*.apk > delivery/SHA256SUMS.txt
           printf '%s\n' 'Build + lint + debug signature + emulator smoke (API 26, 30, 35, 36) PASS. Actual screen-projection grant, physical Huawei GT2 Pro picture reception, physical OEM phone and Bluetooth events NOT TESTED.' > delivery/STATUS.txt
@@ -531,6 +499,13 @@ jobs:
           name: Test-APK
           path: delivery/
           if-no-files-found: error
+      - name: Collect emulator host diagnostics
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p diagnostics
+          { ls -l /dev/kvm; df -h; free -m; adb devices -l; } > diagnostics/emulator-host.log 2>&1 || true
+          find "$HOME/.android" /tmp -maxdepth 4 -type f \( -name "*emulator*.log" -o -name "*qemu*.log" \) -print 2>/dev/null | head -100 > diagnostics/emulator-log-paths.txt || true
       - name: Record final diagnostic status
         if: always()
         shell: bash
