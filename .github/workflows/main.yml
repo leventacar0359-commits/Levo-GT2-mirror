@@ -1,4 +1,4 @@
-name: LEVO GT2 MIRROR PRO pilot
+name: LEVO GT2 MIRROR PRO V1.0.1 SDK FIX
 "on":
   workflow_dispatch:
   push:
@@ -11,9 +11,24 @@ concurrency:
   cancel-in-progress: true
 jobs:
   android-pilot:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 95
     steps:
+      - name: Initialize diagnostic records
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p diagnostics
+          printf '%s\n' 'STARTED: SDK preflight pending' > diagnostics/phase.txt
+          {
+            date -u
+            uname -a
+            cat /etc/os-release
+            df -h .
+            printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "${ANDROID_HOME:-unset}" "${ANDROID_SDK_ROOT:-unset}"
+            command -v java || true
+            command -v sdkmanager || true
+          } 2>&1 | tee diagnostics/runner-environment.log
       - name: Recreate and verify embedded source
         shell: bash
         run: |
@@ -284,32 +299,135 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Install Android SDK 35
+      - name: Detect existing Android SDK and tools
+        id: sdk_probe
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" | tee diagnostics/sdk.log
+          printf '%s\n' 'SDK preflight' > diagnostics/phase.txt
+          {
+            java -version
+            root=""
+            for candidate in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" /usr/local/lib/android/sdk "$HOME/.android/sdk"; do
+              if [[ -n "$candidate" && -d "$candidate" ]]; then
+                root="$candidate"
+                if [[ -s "$candidate/platforms/android-35/android.jar" && -x "$candidate/build-tools/35.0.0/apksigner" ]]; then
+                  break
+                fi
+              fi
+            done
+            if [[ -z "$root" ]]; then
+              root="$HOME/.android/sdk"
+              mkdir -p "$root"
+            fi
+            printf 'Selected SDK: %s\n' "$root"
+            printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$root" "$root" >> "$GITHUB_ENV"
+            manager=""
+            shopt -s nullglob
+            for m in "$root"/cmdline-tools/latest/bin/sdkmanager "$root"/cmdline-tools/*/bin/sdkmanager "$root"/tools/bin/sdkmanager; do
+              if [[ -x "$m" ]]; then
+                if "$m" --version; then manager="$m"; break; fi
+              fi
+            done
+            needs_setup=true
+            if [[ -n "$manager" && -s "$root/platforms/android-35/android.jar" && -x "$root/build-tools/35.0.0/apksigner" && -x "$root/platform-tools/adb" ]]; then
+              needs_setup=false
+              printf '%s\n' "$(dirname "$manager")" "$root/platform-tools" >> "$GITHUB_PATH"
+              echo "Preinstalled SDK is complete; package download can be skipped."
+            else
+              echo "SDK/tools incomplete; run Android SDK setup."
+            fi
+            printf 'needs_setup=%s\n' "$needs_setup" >> "$GITHUB_OUTPUT"
+          } 2>&1 | tee diagnostics/sdk-preflight.log
+      - name: Set up missing SDK components
+        if: steps.sdk_probe.outputs.needs_setup == 'true'
+        uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: true
+          packages: platform-tools
+      - name: Install or verify Android SDK 35
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s\n' 'SDK install/verification' > diagnostics/phase.txt
+          {
+            echo "Starting Android SDK 35 verification."
+            java -version
+            root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+            if [[ -z "$root" || ! -d "$root" ]]; then
+              echo "ERROR: Android SDK root not found" >&2
+              exit 1
+            fi
+            echo "SDK root: $root"
+            shopt -s nullglob
+            manager=""
+            for m in "$root"/cmdline-tools/latest/bin/sdkmanager "$root"/cmdline-tools/*/bin/sdkmanager "$root"/tools/bin/sdkmanager; do
+              if [[ -x "$m" ]]; then
+                echo "Trying: $m"
+                if "$m" --version; then manager="$m"; break; fi
+              fi
+            done
+            if [[ -z "$manager" ]]; then
+              echo "ERROR: No functioning sdkmanager in SDK root." >&2
+              exit 1
+            fi
+            printf '%s\n' "$(dirname "$manager")" "$root/platform-tools" >> "$GITHUB_PATH"
+            printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$root" "$root" >> "$GITHUB_ENV"
+            if [[ ! -s "$root/platforms/android-35/android.jar" || ! -x "$root/build-tools/35.0.0/apksigner" || ! -x "$root/platform-tools/adb" ]]; then
+              success=false
+              for attempt in 1 2 3; do
+                echo "SDK package installation attempt $attempt/3"
+                if "$manager" --sdk_root="$root" "platforms;android-35" "build-tools;35.0.0" "platform-tools"; then
+                  success=true
+                  break
+                fi
+                echo "sdkmanager returned nonzero (attempt $attempt)." >&2
+                if [[ "$attempt" != 3 ]]; then sleep 3; fi
+              done
+              if [[ "$success" != true ]]; then
+                echo "ERROR: SDK package installation failed after three attempts" >&2
+                exit 1
+              fi
+            else
+              echo "Required Android SDK packages already installed."
+            fi
+            test -s "$root/platforms/android-35/android.jar" || { echo "ERROR: android.jar missing" >&2; exit 1; }
+            test -x "$root/build-tools/35.0.0/apksigner" || { echo "ERROR: apksigner missing" >&2; exit 1; }
+            test -x "$root/platform-tools/adb" || { echo "ERROR: adb missing" >&2; exit 1; }
+            "$root/build-tools/35.0.0/apksigner" version
+            "$root/platform-tools/adb" version
+            echo "PASS: SDK 35 + build-tools 35.0.0 + platform-tools verified."
+          } 2>&1 | tee diagnostics/sdk.log
+          printf '%s\n' 'SDK verified' > diagnostics/phase.txt
       - name: Pure-Java frame logic and source checks
         shell: bash
         run: |
           set -euo pipefail
+          printf '%s\n' 'Local logic tests' > diagnostics/phase.txt
           bash project/scripts/test-local.sh 2>&1 | tee diagnostics/local-tests.log
       - name: Compile, lint and sign debug APK
         working-directory: project
         shell: bash
         run: |
           set -euo pipefail
+          printf '%s\n' 'Gradle build + lint + signature' > ../diagnostics/phase.txt
           gradle --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug 2>&1 | tee ../diagnostics/gradle.log
-          "${ANDROID_HOME}/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk | tee ../diagnostics/apk-signature.log
+          "${ANDROID_HOME}/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk 2>&1 | tee ../diagnostics/apk-signature.log
       - name: Enable emulator KVM
         run: |
+          set -euo pipefail
+          printf '%s\n' 'Emulator KVM setup' > diagnostics/phase.txt
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Mark API 26 test phase
+        shell: bash
+        run: printf '%s\n' 'Emulator API 26' > diagnostics/phase.txt
       - name: Android 26 emulator launch and media art smoke test
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -330,6 +448,9 @@ jobs:
             ! grep -q LEVO_MIRROR_SMOKE_FAIL diagnostics/emulator-26.log
             adb exec-out run-as tr.levo.mirror cat files/smoke.png > diagnostics/smoke-26.png
             test -s diagnostics/smoke-26.png
+      - name: Mark API 30 test phase
+        shell: bash
+        run: printf '%s\n' 'Emulator API 30' > diagnostics/phase.txt
       - name: Android 30 emulator launch and media art smoke test
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -350,6 +471,9 @@ jobs:
             ! grep -q LEVO_MIRROR_SMOKE_FAIL diagnostics/emulator-30.log
             adb exec-out run-as tr.levo.mirror cat files/smoke.png > diagnostics/smoke-30.png
             test -s diagnostics/smoke-30.png
+      - name: Mark API 35 test phase
+        shell: bash
+        run: printf '%s\n' 'Emulator API 35' > diagnostics/phase.txt
       - name: Android 35 emulator launch and media art smoke test
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -370,6 +494,9 @@ jobs:
             ! grep -q LEVO_MIRROR_SMOKE_FAIL diagnostics/emulator-35.log
             adb exec-out run-as tr.levo.mirror cat files/smoke.png > diagnostics/smoke-35.png
             test -s diagnostics/smoke-35.png
+      - name: Mark API 36 test phase
+        shell: bash
+        run: printf '%s\n' 'Emulator API 36' > diagnostics/phase.txt
       - name: Android 36 emulator launch and media art smoke test
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -395,7 +522,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p delivery
-          cp project/app/build/outputs/apk/debug/app-debug.apk delivery/LEVO-GT2-MIRROR-PRO-pilot-debug.apk
+          cp project/app/build/outputs/apk/debug/app-debug.apk delivery/LEVO-GT2-MIRROR-PRO-V1.0.1-pilot-debug.apk
           cp project/README.md delivery/
           sha256sum delivery/*.apk > delivery/SHA256SUMS.txt
           printf '%s\n' 'Build + lint + debug signature + emulator smoke (API 26, 30, 35, 36) PASS. Actual screen-projection grant, physical Huawei GT2 Pro picture reception, physical OEM phone and Bluetooth events NOT TESTED.' > delivery/STATUS.txt
@@ -404,6 +531,19 @@ jobs:
           name: Test-APK
           path: delivery/
           if-no-files-found: error
+      - name: Record final diagnostic status
+        if: always()
+        shell: bash
+        env:
+          LEVO_JOB_STATUS: ${{ job.status }}
+        run: |
+          mkdir -p diagnostics
+          {
+            printf 'job_status=%s\n' "$LEVO_JOB_STATUS"
+            printf 'last_phase='
+            cat diagnostics/phase.txt 2>/dev/null || echo unavailable
+            ls -l diagnostics
+          } > diagnostics/summary.log 2>&1
       - name: Diagnostics (also on failure)
         if: always()
         uses: actions/upload-artifact@v4
